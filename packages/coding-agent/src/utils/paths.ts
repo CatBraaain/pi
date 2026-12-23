@@ -157,11 +157,14 @@ export function formatPathRelativeToCwdOrAbsolute(filePath: string, cwd: string)
 /** URL a terminal can open for a Markdown link href, resolving file paths against cwd; undefined when it points nowhere. */
 export function resolveLinkUrl(href: string, cwd: string): string | undefined {
 	if (/^(https?|mailto|file):/i.test(href)) return href;
-	// Agents link files with a line suffix (`a.ts:12`, `a.ts#L12`) that terminals cannot open.
-	const filePath = href.replace(/(:\d+(:\d+)?|#L\d+(-L?\d+)?)$/, "");
+	// Agents link files with a line suffix (`a.ts:12`, `a.ts#L12`, `a.ts#12`). Terminals cannot open the colon form,
+	// so it is dropped. The `#` form is kept, as VS Code opens it as a line and column.
+	const lineSuffix = href.match(/(?::\d+(?::\d+)?|(#L?\d+(?:,\d+)?(?:-L?\d+(?:,\d+)?)?))$/);
+	const lineFragment = lineSuffix?.[1] ?? "";
+	const filePath = lineSuffix ? href.slice(0, -lineSuffix[0].length) : href;
 	if (!filePath) return undefined;
 	const absolutePath = resolvePath(filePath, cwd);
-	return existsSync(absolutePath) ? pathToFileURL(absolutePath).href : undefined;
+	return existsSync(absolutePath) ? `${pathToFileURL(absolutePath).href}${lineFragment}` : undefined;
 }
 
 export function markPathIgnoredByCloudSync(path: string): void {

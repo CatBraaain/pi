@@ -252,20 +252,51 @@ describe("resolveLinkUrl", () => {
 		expect(resolveLinkUrl("mailto:a@b.c", "/repo")).toBe("mailto:a@b.c");
 	});
 
-	it("resolves existing file paths against cwd and drops line suffixes", () => {
+	it("resolves existing file paths against cwd", () => {
 		const dir = createTempDir();
 		const file = join(dir, "notes.md");
 		writeFileSync(file, "");
 		const url = pathToFileURL(file).href;
 		expect(resolveLinkUrl("notes.md", dir)).toBe(url);
-		expect(resolveLinkUrl("notes.md:12", dir)).toBe(url);
-		expect(resolveLinkUrl("notes.md#L3-L5", dir)).toBe(url);
 		expect(resolveLinkUrl(file, "/elsewhere")).toBe(url);
 	});
+
+	it("drops colon line suffixes that terminals cannot open", () => {
+		const dir = createTempDir();
+		const file = join(dir, "notes.md");
+		writeFileSync(file, "");
+		const url = pathToFileURL(file).href;
+		expect(resolveLinkUrl("notes.md:12", dir)).toBe(url);
+		expect(resolveLinkUrl("notes.md:12:5", dir)).toBe(url);
+	});
+
+	it("keeps `#` line fragments", () => {
+		const dir = createTempDir();
+		const file = join(dir, "notes.md");
+		writeFileSync(file, "");
+		const url = pathToFileURL(file).href;
+		expect(resolveLinkUrl("notes.md#L12", dir)).toBe(`${url}#L12`);
+		expect(resolveLinkUrl("notes.md#L12,5", dir)).toBe(`${url}#L12,5`);
+		expect(resolveLinkUrl("notes.md#L3-L5", dir)).toBe(`${url}#L3-L5`);
+		expect(resolveLinkUrl("notes.md#12", dir)).toBe(`${url}#12`);
+		expect(resolveLinkUrl("notes.md#12,5", dir)).toBe(`${url}#12,5`);
+		expect(resolveLinkUrl("notes.md#3-5", dir)).toBe(`${url}#3-5`);
+	});
+
+	it.each(["#section", "#L", "#L12x", "#L12-", "#L12,", ":12x", ":"])(
+		"does not strip %s as a line suffix",
+		(suffix) => {
+			const dir = createTempDir();
+			writeFileSync(join(dir, "notes.md"), "");
+			expect(resolveLinkUrl(`notes.md${suffix}`, dir)).toBeUndefined();
+		},
+	);
 
 	it("returns undefined for links that point nowhere", () => {
 		const dir = createTempDir();
 		expect(resolveLinkUrl("missing.md", dir)).toBeUndefined();
+		expect(resolveLinkUrl("missing.md:12", dir)).toBeUndefined();
+		expect(resolveLinkUrl("missing.md#L12", dir)).toBeUndefined();
 		expect(resolveLinkUrl("\u2026", dir)).toBeUndefined();
 		expect(resolveLinkUrl("#section", dir)).toBeUndefined();
 		expect(resolveLinkUrl("vscode://file/x", dir)).toBeUndefined();
